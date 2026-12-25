@@ -23,6 +23,7 @@ Environment variables (all optional except a key unless MOCK_LLM=1):
     TOTAL_TIMEOUT       give up on a turn after this many seconds (default 7; ElevenLabs quits at ~8)
     MANAGER             which context manager runs when the switch is ON: "memory" (Teammate A's, memory/; the
                         DEFAULT when unset), "standin" (standin/standin.py; STANDIN=1 still means standin), or
+                        "whole" (memory/whole_answers.py, an experiment that never cuts the caller), or
                         "none" = pass-through (every message reported as full). GET / and /debug/state show which
                         one is running, and whether the fact classifier loaded.
     MEMORY_BUDGET       base token budget for A's manager (default 1500)
@@ -203,7 +204,7 @@ def manager_build(messages: list[dict], budget: int):
              "tokens" is the cost of that message as it appears in the sent prompt (0 if archived).
     Returning just a list is still accepted (everything is then reported as full).
 
-    Choose the manager with MANAGER=memory|standin|none (unset = memory)."""
+    Choose the manager with MANAGER=memory|whole|standin|none (unset = memory)."""
     name = _manager_name()
     if name == "memory":
         cm = _memory_or_none()
@@ -213,6 +214,9 @@ def manager_build(messages: list[dict], budget: int):
         from memory import tiers as _mtiers
         STATE["manager_info"] = dict(getattr(_mtiers, "LAST_INFO", {}))  # base/pinned/effective budget for /debug/state
         return out
+    if name == "whole":
+        from memory.whole_answers import build as _whole
+        return _whole(messages)
     if name == "standin":
         from standin import standin as _standin
         out = _standin.build(messages, int(os.environ.get("STANDIN_BUDGET", "1500")))
