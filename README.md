@@ -257,8 +257,12 @@ and facts recalled for the full chat, our trimming, and a hybrid (full chat plus
 cp .env.example .env                       # Windows: copy .env.example .env   then put your key in .env (git ignores it)
 python -m bench.live_compare --check       # does the key work, and does caching show up?
 python -m bench.live_compare --quick       # one 30-turn conversation
-python -m bench.live_compare               # 3 conversations of 100 turns, about 35 to 45 minutes, stops itself at $2
+python -m bench.live_compare               # 2 conversations of 70 turns: 462 requests, about 40 minutes
+python -m bench.live_compare --resume      # carry on after a daily limit or Ctrl+C (add --conversations 3 for more data)
+python -m bench.live_compare --summary     # mark the last run again and print it, no requests
 ```
+The real run is sized for a free key (reported limits: 15 requests a minute, 500 a day; yours are at
+https://aistudio.google.com/rate-limit). With a paid key, add `--rpm 60` to go faster. Costs are shown at paid prices.
 It calls Gemini directly, so the proxy does not need to be running. Raw data and a summary go to `bench/live_runs/`:
 commit that folder with any number you quote. `--fake` runs it all with no key.
 
