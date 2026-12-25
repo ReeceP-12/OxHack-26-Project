@@ -160,11 +160,14 @@ def score_messages(messages, embedder, fact_clf=None):
     cur = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=n - 1)
 
     # Learned fact detector (optional): P(this user message states a personal fact worth keeping).
+    # The flagged sentences are passed on too, so that shortening a long message keeps the sentence that got it flagged.
     fact_p = [0.0] * n
+    fact_sents = [()] * n
     if fact_clf is not None:
         user_idx = [i for i, m in enumerate(messages) if m.get("role") == "user"]
-        for i, pr in zip(user_idx, fact_clf.probs([texts[i] for i in user_idx], embedder)):
-            fact_p[i] = pr
+        for i, group in zip(user_idx, fact_clf.sentence_probs([texts[i] for i in user_idx], embedder)):
+            fact_p[i] = max(p for _, p in group)
+            fact_sents[i] = tuple(s for s, p in group if p >= fact_clf.threshold)
 
     out = []
     for i, m in enumerate(messages):
@@ -176,6 +179,7 @@ def score_messages(messages, embedder, fact_clf=None):
             "referenced": referenced(sim, i),
         }
         parts["fact_prob"] = fact_p[i]
+        parts["fact_sentences"] = fact_sents[i]
         parts["score"] = (W_SIM * parts["similarity"] + W_REC * parts["recency"]
                           + W_IMP * parts["importance"] + W_REF * parts["referenced"])
         # A stated fact ("my deadline is Friday", "I'm allergic to...") must survive even when the

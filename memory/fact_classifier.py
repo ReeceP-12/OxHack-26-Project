@@ -56,7 +56,7 @@ class FactClassifier:
         self.b = float(b)
         self.threshold = float(threshold)
         self.model_name = model_name
-        self._cache = {}
+        self._cache = {}         # text -> [(sentence, probability), ...]
 
     # ---- persistence ----
     def save(self, path=DEFAULT_PATH):
@@ -75,8 +75,8 @@ class FactClassifier:
     def prob_embeddings(self, E):
         return _sigmoid(np.asarray(E, dtype=np.float32) @ self.w + self.b)
 
-    def probs(self, texts, embedder):
-        """Probability that each text states a personal fact (max over its sentences)."""
+    def sentence_probs(self, texts, embedder):
+        """For each text, [(sentence, P(it states a personal fact)), ...] in order."""
         todo = [t for t in dict.fromkeys(texts) if t not in self._cache]
         if todo:
             sents = [split_sentences(t) for t in todo]
@@ -84,6 +84,10 @@ class FactClassifier:
             p = self.prob_embeddings(embedder.embed_many(flat))
             k = 0
             for t, group in zip(todo, sents):
-                self._cache[t] = float(p[k:k + len(group)].max())
+                self._cache[t] = [(s, float(q)) for s, q in zip(group, p[k:k + len(group)])]
                 k += len(group)
         return [self._cache[t] for t in texts]
+
+    def probs(self, texts, embedder):
+        """Probability that each text states a personal fact (max over its sentences)."""
+        return [max(q for _, q in group) for group in self.sentence_probs(texts, embedder)]

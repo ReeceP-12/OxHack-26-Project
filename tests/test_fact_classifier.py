@@ -6,6 +6,7 @@ import numpy as np
 from test_memory import FakeEmbedder
 from memory.fact_data import train_examples, heldout_examples, heldout2_examples, TEST_POS, TEST_NEG, TEST2_POS, TEST2_NEG
 from memory.fact_classifier import FactClassifier, fit_logistic, split_sentences
+from memory.fact_classifier import split_sentences
 from memory.scorer import score_messages, importance, STRONG_IMPORTANCE
 from memory.context_manager import ContextManager
 from memory.train_fact_classifier import train
@@ -15,8 +16,8 @@ import subprocess
 class StubClf:
     """Pretends to be a trained classifier: anything mentioning a zebra is a 'fact'."""
     threshold = 0.4
-    def probs(self, texts, embedder):
-        return [0.9 if "zebra" in t.lower() else 0.05 for t in texts]
+    def sentence_probs(self, texts, embedder):
+        return [[(s, 0.9 if "zebra" in s.lower() else 0.05) for s in split_sentences(t)] for t in texts]
 
 
 def test_dataset_is_clean_and_balanced():

@@ -249,6 +249,19 @@ python -m bench.accuracy --live --live-trials 10          # also ask a real mode
 ```
 Use `MEMORY_SCALE=off` on the proxy for the headline 50-turn comparison so numbers stay comparable.
 
+### Live test: trimming against prompt caching
+Providers charge much less for a prompt whose start they have already seen. Sending the full chat keeps that start the
+same, and trimming changes it, so fewer tokens may not mean a lower bill. `bench/live_compare.py` measures cost, delay
+and facts recalled for the full chat, our trimming, and a hybrid (full chat plus the pinned facts repeated at the end).
+```bash
+cp .env.example .env                       # Windows: copy .env.example .env   then put your key in .env (git ignores it)
+python -m bench.live_compare --check       # does the key work, and does caching show up?
+python -m bench.live_compare --quick       # one 30-turn conversation
+python -m bench.live_compare               # 3 conversations of 100 turns, about 35 to 45 minutes, stops itself at $2
+```
+It calls Gemini directly, so the proxy does not need to be running. Raw data and a summary go to `bench/live_runs/`:
+commit that folder with any number you quote. `--fake` runs it all with no key.
+
 ## 6. Tools (`tools/`)
 | command | purpose |
 |---|---|
@@ -265,7 +278,7 @@ Use `MEMORY_SCALE=off` on the proxy for the headline 50-turn comparison so numbe
 
 ## 7. Tests
 ```bash
-for t in memory fact_classifier budget main_manager accuracy; do python tests/test_$t.py || break; done
+for t in memory fact_classifier budget main_manager accuracy live_compare; do python tests/test_$t.py || break; done
 ```
 The memory, budget and accuracy tests need no model download. `test_main_manager` prints a harmless "pip install" note
 if the proxy dependencies are missing.
