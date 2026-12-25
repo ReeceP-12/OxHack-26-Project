@@ -178,7 +178,7 @@ Budget this gives (tokens): prompt 1 = 1571, 10 = 2201, 50 = 4067, 100 = 4909, 2
 ### Which manager and how big
 | variable | default | meaning |
 |---|---|---|
-| `MANAGER` | `memory` | `memory` (ours), `standin` (stand-in manager), `none` (pass-through; everything "full") |
+| `MANAGER` | `memory` | `memory` (ours), `whole` (experiment: never cuts the caller, see `memory/whole_answers.py`), `standin` (stand-in manager), `none` (pass-through; everything "full") |
 | `CONTEXT_MANAGER` | `on` | start with the manager on/off; flip live with `/debug/mode/on` and `/debug/mode/off` |
 | `MEMORY_BUDGET` | `1500` | base token budget sent to the model (system message included) |
 | `MEMORY_PIN_CAP` | `500` | most tokens the pinned-facts lane may add on top of the base budget |
