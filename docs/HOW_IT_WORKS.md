@@ -141,6 +141,8 @@ python -m bench.accuracy             # does it forget important things? (see doc
 Known limits:
 - A tool call and its results are sent or dropped together, but old ones can still be dropped, and a long result can be
   cut to its first sentence. Dropping messages can also break strict user/assistant alternation.
+- The budget includes the system prompt and assumes one of about 700 tokens. With a longer one (1,700 tokens, say) the
+  default 1500 leaves almost nothing for the conversation, so most of it is archived. Raise `MEMORY_BUDGET` to match.
 - Things the agent said (a booking reference, a price) are never pinned, so they can be lost in a long call.
 - A long pinned message is cut to the sentences that state a fact, up to `PIN_SHORT_MAX` tokens. A very long transcript
   with no punctuation counts as one sentence, so a fact near its end can still be cut.
