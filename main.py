@@ -114,6 +114,8 @@ def est_tokens(messages: list[dict]) -> int:
         c = m.get("content") or ""
         if isinstance(c, list):  # content parts
             c = " ".join(p.get("text", "") for p in c if isinstance(p, dict))
+        if m.get("tool_calls"):
+            c += json.dumps(m["tool_calls"])
         total += (len(_ENC.encode(c)) if _ENC else len(c) // 4) + 4
     return total
 

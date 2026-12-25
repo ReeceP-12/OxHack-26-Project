@@ -264,6 +264,89 @@ def test_updated_fact_replaces_old_but_critical_facts_are_not_merged():
     assert not tiers[1]["pinned"], "the older flight message should have been superseded"
 
 
+def _tool_turn(k, result_words=60):
+    return [{"role": "user", "content": f"Check order {k} for me."},
+            {"role": "assistant", "content": None, "tool_calls": [
+                {"id": f"c{k}", "type": "function", "function": {"name": "get_order", "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": f"c{k}", "content": f"Order {k} shipped. " + "detail " * result_words},
+            {"role": "assistant", "content": f"Order {k} has shipped."}]
+
+
+def _check_tool_pairs(kept, where):
+    calls = {c["id"] for x in kept for c in x.get("tool_calls") or []}
+    results = {x["tool_call_id"] for x in kept if x["role"] == "tool"}
+    assert calls == results, (where, "calls", len(calls), "results", len(results))
+    for a, b in zip(kept, kept[1:]):
+        if b.get("tool_calls"):
+            assert a["role"] in ("user", "tool"), (where, "a tool call must follow a user message or a tool result")
+        if b["role"] == "tool":
+            assert a.get("tool_calls") or a["role"] == "tool", where
+
+
+def test_tool_calls_and_results_are_kept_or_dropped_together():
+    m = [{"role": "system", "content": "s"}]
+    for k in range(40):
+        m += _tool_turn(k) if k % 3 == 0 else [{"role": "user", "content": f"Tell me about topic {k} please, in detail."},
+                                               {"role": "assistant", "content": f"Topic {k} is interesting. " + "More. " * 40}]
+    m.append({"role": "user", "content": "Thanks. What about the first order?"})
+    dropped = shortened = 0
+    for budget in range(150, 3000, 90):
+        kept, tiers = ContextManager(FakeEmbedder()).build(m, budget)
+        _check_tool_pairs(kept, budget)
+        assert sum(t["tokens"] for t in tiers) <= T.LAST_INFO["effective_budget"] + 200, budget   # tail may overshoot
+        dropped += any(t["tier"] == "archived" and t["role"] == "tool" for t in tiers)
+        shortened += any(t["tier"] == "summary" and t["role"] == "tool" for t in tiers)
+    assert shortened, "results should be shortened before a whole exchange is dropped"
+    assert dropped, "the budgets tried never forced a tool exchange out, so this proved nothing"
+
+
+def test_recent_tail_does_not_split_a_tool_exchange():
+    """keep_last can start on a tool result, or between two results of one call."""
+    two = [{"role": "user", "content": "Compare both orders."},
+           {"role": "assistant", "content": None, "tool_calls": [
+               {"id": c, "type": "function", "function": {"name": "get_order", "arguments": "{}"}} for c in "ab"]},
+           {"role": "tool", "tool_call_id": "a", "content": "A shipped."}, {"role": "tool", "tool_call_id": "b", "content": "B is late."}]
+    filler = [{"role": "user", "content": "Go on. " * 30}, {"role": "assistant", "content": "Fine. " * 30}] * 10
+    for tail in ([], [{"role": "assistant", "content": "A shipped, B is late."}],
+                 [{"role": "assistant", "content": "A shipped, B is late."}, {"role": "user", "content": "Ok."}]):
+        kept, _ = ContextManager(FakeEmbedder()).build([{"role": "system", "content": "s"}] + filler + two + tail, 100)
+        _check_tool_pairs(kept, len(tail))
+        assert any(x["content"] == "Compare both orders." for x in kept)
+
+
+def test_long_message_keeps_the_sentence_the_classifier_flagged():
+    """The regex likes the rent sentence. The classifier flagged the shellfish one, and that is the one that matters."""
+    fact = "Shellfish puts me in hospital."
+    text = ("My flat is on the third floor and my rent is 900 a month. We had a long chat about the building and the "
+            "neighbours yesterday afternoon, which was nice. " + fact + " Anyway, tell me about the bicycle and why it caught on.")
+    assert T.pin_text(text, (fact,)) == "My flat is on the third floor and my rent is 900 a month. " + fact
+    assert fact in T.pin_text(text, (fact,), max_tokens=12), "with room for one fact, the flagged one wins"
+
+    class Clf:                                             # flags only the shellfish sentence
+        threshold = 0.4
+        def sentence_probs(self, texts, embedder):
+            return [[(s, 0.9 if s == fact else 0.0) for s in T.split_sentences(t)] for t in texts]
+    m = _chat(text, 30)
+    for budget in (300, 1500):
+        kept, tiers = ContextManager(FakeEmbedder(), fact_clf=Clf()).build(m, budget)
+        assert tiers[1]["pinned"] and any(fact in x["content"] for x in kept), tiers[1]
+
+
+def test_overflowing_long_fact_is_still_shortened_to_the_fact():
+    """A long fact pushed out of the full pinned lane must not fall back to its first few words."""
+    fact = "Shellfish puts me in hospital."
+    text = "So yesterday I was out with the neighbours for most of the day. " * 5 + fact
+    m = _chat(text, 6)
+    scores = score_messages(m, FakeEmbedder())
+    scores[1].update(importance=0.9, score=0.7, fact_sentences=(fact,))
+    old, T.PIN_CAP = T.PIN_CAP, 0
+    try:
+        kept, tiers = fill_budget(m, scores, 260)
+    finally:
+        T.PIN_CAP = old
+    assert not tiers[1]["pinned"] and tiers[1]["tier"] == "summary" and kept[1]["content"] == fact, (tiers[1], kept[1])
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

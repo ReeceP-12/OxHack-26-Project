@@ -11,3 +11,4 @@ bench/replies_*.json
 bench/results_*.csv
 bench/transcript_*.json
 bench/accuracy_facts.csv
+bench/live_runs/*-fake/

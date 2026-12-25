@@ -130,7 +130,7 @@ dashboard. All settings: see `README.md`.
 ## Tuning, checks and known limits
 
 Tuning constants are at the top of `scorer.py` (`W_SIM, W_REC, W_IMP, W_REF`, `HALF_LIFE_TURNS`, `REF_THRESHOLD`,
-`PIN_IMPORTANCE`, `PIN_FLOOR`, `PAIR_FACTOR`) and `tiers.py` (`PIN_CAP`, `PIN_FULL_MAX`, `CRITICAL`).
+`PIN_IMPORTANCE`, `PIN_FLOOR`, `PAIR_FACTOR`) and `tiers.py` (`PIN_CAP`, `PIN_FULL_MAX`, `PIN_SHORT_MAX`, `CRITICAL`).
 
 ```
 python tests/test_memory.py          # no model download needed (fake embedder)
@@ -139,8 +139,11 @@ python tools/probe_fact.py "im allergic to peanuts"      # how one sentence is s
 python -m bench.accuracy             # does it forget important things? (see docs/RESULTS.md)
 ```
 Known limits:
-- Tool-call messages (`role: "tool"`) are not specially protected, and dropping messages can break strict
-  user/assistant alternation.
+- A tool call and its results are sent or dropped together, but old ones can still be dropped, and a long result can be
+  cut to its first sentence. Dropping messages can also break strict user/assistant alternation.
+- Things the agent said (a booking reference, a price) are never pinned, so they can be lost in a long call.
+- A long pinned message is cut to the sentences that state a fact, up to `PIN_SHORT_MAX` tokens. A very long transcript
+  with no punctuation counts as one sentence, so a fact near its end can still be cut.
 - The `critical` keyword list in `tiers.py` is narrower than the classifier: a health fact worded without those keywords
   ("I take insulin", "shellfish puts me in hospital") is pinned but ranked as ordinary when the lane overflows.
 - The first request loads MiniLM (the proxy warms it up at start).
